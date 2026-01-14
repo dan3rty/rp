@@ -19,11 +19,13 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=admin
     depends_on:
       - prometheus
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
 
   userservice:
     container_name: userservice
     build:
-      context: ./rp-userservice-main
+      context: userservice
       dockerfile: Dockerfile
     command:
       - service
@@ -41,7 +43,7 @@ services:
   userservice-workflow-worker:
     container_name: userservice-workflow-worker
     build:
-      context: ./rp-userservice-main
+      context: userservice
       dockerfile: Dockerfile
     command:
       - workflow-worker
@@ -61,7 +63,7 @@ services:
   userservice-message-handler:
     container_name: userservice-message-handler
     build:
-      context: ./rp-userservice-main
+      context: userservice
       dockerfile: Dockerfile
     command:
       - message-handler
@@ -85,7 +87,7 @@ services:
 
   productservice:
     build:
-      context: ./rp-productservice
+      context: productservice
     container_name: productservice
     command:
       - service
@@ -103,7 +105,7 @@ services:
 
   productservice-message-handler:
     build:
-      context: ./rp-productservice
+      context: productservice
     container_name: productservice-message-handler
     command:
       - message-handler
@@ -123,7 +125,7 @@ services:
 
   paymentservice:
     build:
-      context: ./rp-paymentservice
+      context: paymentservice
     container_name: paymentservice
     command:
       - service
@@ -141,7 +143,7 @@ services:
 
   paymentservice-message-handler:
     build:
-      context: ./rp-paymentservice
+      context: paymentservice
     container_name: paymentservice-message-handler
     command:
       - message-handler
@@ -161,7 +163,7 @@ services:
 
   orderservice:
     build:
-      context: ./rp-orderservice
+      context: orderservice
     container_name: orderservice
     command:
       - service
@@ -173,13 +175,43 @@ services:
       ORDER_DATABASE_NAME: orderservice_db
       ORDER_DATABASE_USER: orderservice
       ORDER_DATABASE_PASSWORD: 12345Q
+      ORDER_TEMPORAL_HOST: userservice-temporal:7233
     depends_on:
       orderservice-db:
         condition: service_healthy
+      userservice-temporal:
+        condition: service_started
+
+  orderservice-workflow-worker:
+    image: orderservice
+    container_name: orderservice-workflow-worker
+    build:
+      context: orderservice
+      dockerfile: Dockerfile
+    command:
+      - workflow-worker
+    environment:
+      ORDER_DATABASE_HOST: orderservice-db
+      ORDER_DATABASE_NAME: orderservice_db
+      ORDER_DATABASE_USER: orderservice
+      ORDER_DATABASE_PASSWORD: 12345Q
+      ORDER_TEMPORAL_HOST: userservice-temporal:7233
+
+      ORDER_PRODUCT_SERVICE_ADDR: productservice:8081
+      ORDER_PAYMENT_SERVICE_ADDR: paymentservice:8081
+    depends_on:
+      orderservice-db:
+        condition: service_healthy
+      userservice-temporal:
+        condition: service_started
+      productservice:
+        condition: service_started
+      paymentservice:
+        condition: service_started
 
   orderservice-message-handler:
     build:
-      context: ./rp-orderservice
+      context: orderservice
     container_name: orderservice-message-handler
     command:
       - message-handler
@@ -199,7 +231,7 @@ services:
 
   notificationservice:
     build:
-      context: ./rp-notificationservice
+      context: notificationservice
     container_name: notificationservice
     command:
       - service
@@ -217,7 +249,7 @@ services:
 
   notificationservice-message-handler:
     build:
-      context: ./rp-notificationservice
+      context: notificationservice
     container_name: notificationservice-message-handler
     command:
       - message-handler
@@ -339,7 +371,7 @@ services:
         soft: 65536
         hard: 65536
     healthcheck:
-      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      test: [ "CMD-SHELL", "rabbitmq-diagnostics -q ping" ]
       interval: 10s
       timeout: 10s
       retries: 10
@@ -360,7 +392,7 @@ services:
       - TEMPORAL_CLI_ADDRESS=userservice-temporal:7233
     image: temporalio/auto-setup:1.29.1
     ports:
-      - 7233:7233
+      - "7233:7233"
 
   userservice-temporal-admin-tools:
     container_name: userservice-temporal-admin-tools

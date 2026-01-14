@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-message-handler
+  labels:
+    app: order-message-handler
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: order-message-handler }
+  template:
+    metadata:
+      labels: { app: order-message-handler }
+    spec:
+      initContainers:
+        - name: order-migrator
+          image: order:latest
+          imagePullPolicy: Never
+          args:
+          - migrate
+          env:
+            - name: ORDER_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: ORDER_DATABASE_NAME
+              value: orderservice_db
+            - name: ORDER_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: order-database-access, key: ORDER_DATABASE_USER } }
+            - name: ORDER_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: order-database-access, key: ORDER_DATABASE_PASSWORD } }
+      containers:
+        - name: order-message-handler
+          image: order:latest
+          imagePullPolicy: Never
+          args:
+          - message-handler
+          env:
+            - name: ORDER_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: ORDER_DATABASE_NAME
+              value: orderservice_db
+            - name: ORDER_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: order-database-access, key: ORDER_DATABASE_USER } }
+            - name: ORDER_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: order-database-access, key: ORDER_DATABASE_PASSWORD } }
+            - name: ORDER_AMQP_HOST
+              value: rabbitmq.infrastructure.svc.cluster.local:5672
+            - name: ORDER_AMQP_USER
+              valueFrom: { secretKeyRef: { name: rabbitmq-secret, key: rabbitmq-username } }
+            - name: ORDER_AMQP_PASSWORD
+              valueFrom: { secretKeyRef: { name: rabbitmq-secret, key: rabbitmq-password } }

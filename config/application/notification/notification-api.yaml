@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-api
+  labels:
+    app: notification-api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: notification-api
+  template:
+    metadata:
+      labels:
+        app: notification-api
+    spec:
+      initContainers:
+        - name: notification-migrator
+          image: notification:latest
+          imagePullPolicy: Never
+          args:
+          - migrate
+          env:
+            - name: NOTIFICATION_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: NOTIFICATION_DATABASE_NAME
+              value: notificationservice_db
+            - name: NOTIFICATION_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_USER } }
+            - name: NOTIFICATION_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_PASSWORD } }
+      containers:
+        - name: notification-api
+          image: notification:latest
+          imagePullPolicy: Never
+          args:
+          - service
+          env:
+            - name: NOTIFICATION_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: NOTIFICATION_DATABASE_NAME
+              value: notificationservice_db
+            - name: NOTIFICATION_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_USER } }
+            - name: NOTIFICATION_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_PASSWORD } }
+          ports:
+            - containerPort: 8081
+              name: grpc
+            - containerPort: 8082
+              name: http

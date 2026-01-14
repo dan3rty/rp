@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-message-handler
+  labels:
+    app: notification-message-handler
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: notification-message-handler }
+  template:
+    metadata:
+      labels: { app: notification-message-handler }
+    spec:
+      initContainers:
+        - name: notification-migrator
+          image: notification:latest
+          imagePullPolicy: Never
+          args:
+          - migrate
+          env:
+            - name: NOTIFICATION_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: NOTIFICATION_DATABASE_NAME
+              value: notificationservice_db
+            - name: NOTIFICATION_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_USER } }
+            - name: NOTIFICATION_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_PASSWORD } }
+      containers:
+        - name: notification-message-handler
+          image: notification:latest
+          imagePullPolicy: Never
+          args:
+          - message-handler
+          env:
+            - name: NOTIFICATION_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: NOTIFICATION_DATABASE_NAME
+              value: notificationservice_db
+            - name: NOTIFICATION_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_USER } }
+            - name: NOTIFICATION_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: notification-database-access, key: NOTIFICATION_DATABASE_PASSWORD } }
+            - name: NOTIFICATION_AMQP_HOST
+              value: rabbitmq.infrastructure.svc.cluster.local:5672
+            - name: NOTIFICATION_AMQP_USER
+              valueFrom: { secretKeyRef: { name: rabbitmq-secret, key: rabbitmq-username } }
+            - name: NOTIFICATION_AMQP_PASSWORD
+              valueFrom: { secretKeyRef: { name: rabbitmq-secret, key: rabbitmq-password } }

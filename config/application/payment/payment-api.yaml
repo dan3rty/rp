@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: paymentservice
+spec:
+  selector:
+    app: payment-api
+  ports:
+    - name: grpc
+      protocol: TCP
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-api
+  labels:
+    app: payment-api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: payment-api
+  template:
+    metadata:
+      labels:
+        app: payment-api
+    spec:
+      initContainers:
+        - name: payment-migrator
+          image: payment:latest
+          imagePullPolicy: Never
+          args:
+          - migrate
+          env:
+            - name: PAYMENT_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: PAYMENT_DATABASE_NAME
+              value: paymentservice_db
+            - name: PAYMENT_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: payment-database-access, key: PAYMENT_DATABASE_USER } }
+            - name: PAYMENT_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: payment-database-access, key: PAYMENT_DATABASE_PASSWORD } }
+      containers:
+        - name: payment-api
+          image: payment:latest
+          imagePullPolicy: Never
+          args:
+          - service
+          env:
+            - name: PAYMENT_DATABASE_HOST
+              value: mysql.infrastructure.svc.cluster.local:3306
+            - name: PAYMENT_DATABASE_NAME
+              value: paymentservice_db
+            - name: PAYMENT_DATABASE_USER
+              valueFrom: { secretKeyRef: { name: payment-database-access, key: PAYMENT_DATABASE_USER } }
+            - name: PAYMENT_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: payment-database-access, key: PAYMENT_DATABASE_PASSWORD } }
+          ports:
+            - containerPort: 8081
+              name: grpc
+            - containerPort: 8082
+              name: http
